@@ -1,0 +1,7 @@
+{
+  "name": "demo_cups",
+  "cameras": ["side1", "side2", "side3", "side4", "top", "bottom"],
+  "frame_interval_sec": 0.7,
+  "anomaly_rate": 0.10,
+  "rewash_rate": 0.20
+}

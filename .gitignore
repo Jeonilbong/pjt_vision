@@ -1,0 +1,8 @@
+.venv/
+jib_vision/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+dist/
+build/

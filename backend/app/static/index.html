@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vision Operations Reference</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #101418;
+      color: #eef2f5;
+    }
+    body { margin: 0; }
+    main { display: grid; grid-template-columns: 280px 1fr; min-height: 100vh; }
+    aside { border-right: 1px solid #26313b; padding: 20px; background: #151b21; }
+    section { padding: 20px; }
+    h1 { font-size: 18px; margin: 0 0 18px; }
+    label { display: block; font-size: 12px; color: #aab6c2; margin-bottom: 8px; }
+    select, button {
+      width: 100%;
+      height: 38px;
+      border: 1px solid #33414f;
+      background: #1d2630;
+      color: #eef2f5;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+    button { cursor: pointer; font-weight: 650; }
+    .status { display: grid; gap: 8px; margin-top: 16px; font-size: 13px; color: #cbd5df; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 12px; }
+    .card { border: 1px solid #26313b; border-radius: 8px; overflow: hidden; background: #151b21; min-height: 250px; }
+    .card header { display: flex; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid #26313b; font-size: 13px; }
+    .card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #0b0f14; }
+    .card footer { display: flex; justify-content: space-between; padding: 10px 12px; color: #cbd5df; font-size: 12px; }
+    .PASS { color: #4ade80; }
+    .REWASH { color: #f59e0b; }
+    .DISCARD { color: #f87171; }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+      aside { border-right: 0; border-bottom: 1px solid #26313b; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <aside>
+    <h1>Vision Operations Reference</h1>
+    <label for="recipe">Recipe</label>
+    <select id="recipe"></select>
+    <button id="choose">Choose Recipe</button>
+    <button id="play">Play</button>
+    <button id="pause">Pause</button>
+    <button id="stop">Stop</button>
+    <div class="status">
+      <div>Socket: <strong id="socket">DISCONNECTED</strong></div>
+      <div>State: <strong id="state">IDLE</strong></div>
+      <div>Frames: <strong id="frames">0</strong></div>
+      <div>PLC: <strong id="plc">-</strong></div>
+      <div>Queues: <strong id="queues">{}</strong></div>
+    </div>
+  </aside>
+  <section>
+    <div id="grid" class="grid"></div>
+  </section>
+</main>
+<script>
+const recipeSelect = document.querySelector("#recipe");
+const grid = document.querySelector("#grid");
+const cards = new Map();
+let socket;
+
+async function loadRecipes() {
+  const recipes = await fetch("/recipes").then(r => r.json());
+  recipeSelect.innerHTML = recipes.map(r => `<option value="${r}">${r}</option>`).join("");
+}
+
+function connect() {
+  socket = new WebSocket(`ws://${location.host}/ws`);
+  socket.onopen = () => document.querySelector("#socket").textContent = "CONNECTED";
+  socket.onclose = () => document.querySelector("#socket").textContent = "DISCONNECTED";
+  socket.onmessage = (event) => {
+    const payload = JSON.parse(event.data);
+    if (payload.type === "command_response") updateCommand(payload);
+    if (payload.type === "inspection_result") updateResult(payload.result, payload.plc_output);
+    if (payload.type === "telemetry") updateTelemetry(payload.telemetry);
+  };
+}
+
+function send(action, contents) {
+  socket.send(JSON.stringify({action, ...(contents ? {action_contents: contents} : {})}));
+}
+
+function updateTelemetry(t) {
+  document.querySelector("#state").textContent = t.state;
+  document.querySelector("#frames").textContent = t.frames_seen;
+  document.querySelector("#plc").textContent = t.plc_last_output || "-";
+  document.querySelector("#queues").textContent = JSON.stringify(t.queue_depths);
+}
+
+function updateCommand(response) {
+  if (response.state) document.querySelector("#state").textContent = response.state;
+}
+
+function updateResult(result, plcOutput) {
+  let card = cards.get(result.camera_id);
+  if (!card) {
+    card = document.createElement("article");
+    card.className = "card";
+    card.innerHTML = `
+      <header><strong></strong><span></span></header>
+      <img alt="inspection overlay" />
+      <footer><span></span><span></span></footer>`;
+    grid.appendChild(card);
+    cards.set(result.camera_id, card);
+  }
+  const encoded = btoa(unescape(encodeURIComponent(result.overlay_svg)));
+  card.querySelector("strong").textContent = result.camera_id;
+  const decision = card.querySelector("header span");
+  decision.textContent = result.decision;
+  decision.className = result.decision;
+  card.querySelector("img").src = `data:image/svg+xml;base64,${encoded}`;
+  card.querySelector("footer span:first-child").textContent = result.product_id;
+  card.querySelector("footer span:last-child").textContent = `${result.latency_ms} ms`;
+  document.querySelector("#plc").textContent = plcOutput || "-";
+}
+
+document.querySelector("#choose").onclick = () => send("choose_recipe", recipeSelect.value);
+document.querySelector("#play").onclick = () => send("PLAY");
+document.querySelector("#pause").onclick = () => send("PAUSE");
+document.querySelector("#stop").onclick = () => send("STOP");
+
+loadRecipes();
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "name": "high_noise_line",
+  "cameras": ["side1", "side2", "top", "bottom"],
+  "frame_interval_sec": 0.5,
+  "anomaly_rate": 0.22,
+  "rewash_rate": 0.24
+}
